@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pf8 Genomic Proxy — Escalante-Pacheco Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Source+Serif+4:ital,opsz,wght@0,8..60,300;0,8..60,500;0,8..60,700;1,8..60,400&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<script src="https://cdn.jsdelivr.net/npm/igv@2.15.11/dist/igv.min.js"></script>
+<link rel="stylesheet" href="/static/css/styles.css?v=red1">
+</head>
+<body>
+
+<header>
+  <div class="logo-group">
+    <div class="logo-mark">Pf</div>
+    <div class="logo-text">
+      <h1>Pf8 Genomic Proxy</h1>
+      <p>Escalante-Pacheco Lab · iGEM · Temple University</p>
+    </div>
+  </div>
+  <div class="nav-links">
+    <span class="src-toggle" title="Where queries run: Local = this server's copy of Pf8; Cloud = MalariaGEN Sanger S3">
+      <span class="status-dot"></span>
+      <span style="font-size:.72rem;color:var(--ink-3)">Data&nbsp;source</span>
+      <select id="data-source" onchange="onSourceChange()"
+              style="font-size:.74rem;padding:.18rem .4rem;border-radius:6px;">
+        <option value="local"{% if default_source == 'local' %} selected{% endif %}{% if not local_available %} disabled{% endif %}>Local (server)</option>
+        <option value="cloud"{% if default_source == 'cloud' %} selected{% endif %}>Cloud (S3)</option>
+      </select>
+    </span>
+    <a href="/docs" target="_blank">Swagger UI</a>
+    <a href="/redoc" target="_blank">ReDoc</a>
+    <a href="https://github.com/malariagen/malariagen-data-python" target="_blank" class="primary">malariagen_data ↗</a>
+  </div>
+</header>
+
+<div class="container">
+
+  <div class="hero">
+    <h2>Explore <em>P.&thinsp;falciparum</em> genomes</h2>
+    <p>Extract multi-FASTA alignments, slice VCF regions, search genes, and query metadata — all backed by the MalariaGEN Pf8 cloud dataset on S3. Filter by country, population, year, and admin region.</p>
+  </div>
+
+  <div class="stat-strip">
+    <div class="stat-cell"><div class="num">{{ total_samples }}</div><div class="label">Total Samples</div></div>
+    <div class="stat-cell"><div class="num">24,409</div><div class="label">QC Pass</div></div>
+    <div class="stat-cell"><div class="num">34</div><div class="label">Countries</div></div>
+    <div class="stat-cell"><div class="num">10</div><div class="label">Populations</div></div>
+    <div class="stat-cell"><div class="num">2,181</div><div class="label">Named Genes</div></div>
+  </div>
+
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="switchTab('extract')">Extraction</button>
+    <button class="tab-btn" onclick="switchTab('browser')">Browser</button>
+    <button class="tab-btn" onclick="switchTab('analysis')">Analysis</button>
+    <button class="tab-btn" onclick="switchTab('meta')">Metadata</button>
+    <button class="tab-btn" onclick="switchTab('genes')">Gene Search</button>
+    <button class="tab-btn" onclick="switchTab('docs')">API Reference</button>
+  </div>
+
+  <!-- ═══════ TAB: EXTRACTION ═══════ -->
+  <div id="tab-extract" class="tab-panel active">
+    <div class="two-col">
+
+      <!-- FASTA Card -->
+      <div class="card">
+        <div class="card-header">
+          <h3>Multi-FASTA Extractor</h3>
+          <span class="badge badge-green">Alignment</span>
+        </div>
+        <div class="card-body">
+          <p style="font-size:.82rem;color:var(--ink-2);margin-bottom:1.25rem">
+            Generate per-sample sequences with observed SNPs injected into the reference.
+            Output is ready for IQ-TREE, RAxML, BEAST, or haplotype networks.
+          </p>
+          <form novalidate onsubmit="doExtract(event,'fasta')">
+            <div class="field-group">
+              <label class="field-label">Region / Gene(s)</label>
+              <textarea class="f mono" id="fasta-region" rows="2" placeholder="CRT, kelch13, PF3D7_0709000 — or Pf3D7_07_v3:403221-406317">CRT</textarea>
+              <div class="field-hint">One gene/region, or a list separated by commas or new lines. Accepts gene names, PlasmoDB IDs, or coordinates. With 2+ entries you get a <strong>.zip</strong> with one FASTA per gene.</div>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Gene sequence type</label>
+              <select class="f" id="fasta-gene-part">
+                <option value="genomic">Genomic — full gene span (UTRs + introns)</option>
+                <option value="cds">CDS — longest transcript, coding only (no UTR/introns)</option>
+              </select>
+              <div class="field-hint">Only applies when a gene name/ID is entered. With raw coordinates it is ignored. CDS is reverse-complemented for genes on the minus strand.</div>
+            </div>
+            <div class="field-row">
+              <div class="field-group">
+                <label class="field-label">Country</label>
+                <select class="f" id="fasta-country"><option value="ALL">All countries</option>{{ country_options|safe }}</select>
+              </div>
+              <div class="field-group">
+                <label class="field-label">Population</label>
+                <select class="f" id="fasta-population"><option value="ALL">All populations</option>{{ population_options|safe }}</select>
+              </div>
+            </div>
+            <div class="field-row-3">
+              <div class="field-group">
+                <label class="field-label">Year</label>
+                <select class="f" id="fasta-year"><option value="ALL">All years</option>{{ year_options|safe }}</select>
+              </div>
+              <div class="field-group">
+                <label class="field-label">Admin Region</label>
+                <select class="f" id="fasta-region-geo"><option value="ALL">All regions</option>{{ region_options|safe }}</select>
+              </div>
+              <div class="field-group">
+                <label class="field-label">QC Filter</label>
+                <select class="f" id="fasta-qc"><option value="true">QC-pass only</option><option value="false">Include failed</option></select>
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Sample IDs</label>
+              <input class="f mono" id="fasta-samples" value="ALL" placeholder="ALL or comma-separated IDs">
+            </div>
+            
+          <details class="adv">
+            <summary>Advanced variant filters (optional)</summary>
+            <p class="adv-note">Applied to the injected SNP sites before building the alignment.
+            MAF / missingness / LD are run through PLINK2 (--maf / --geno / --indep-pairwise).
+            Leave at the defaults to download the data exactly as it comes from MalariaGEN.</p>
+            <div class="field-row">
+              <div class="field-group">
+                <label class="field-label">Variant type</label>
+                <select class="f" id="fasta-snponly">
+                  <option value="false">All variant types</option>
+                  <option value="true">SNPs only</option>
+                </select>
+                <div class="field-hint">SNPs only excludes indels. Recommended for FASTA — indels cannot be injected into the fixed-length reference alignment.</div>
+              </div>
+              <div class="field-group">
+                <label class="field-label">Allelism</label>
+                <select class="f" id="fasta-biallelic">
+                  <option value="false">Allow multiallelic</option>
+                  <option value="true">Biallelic only</option>
+                </select>
+                <div class="field-hint">Biallelic only keeps sites with exactly one
+                ALT allele (numalt = 1); required by many downstream tools.</div>
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field-group">
+                <label class="field-label">Min MAF</label>
+                <input class="f mono" id="fasta-minmaf" type="number" value="0" min="0" max="0.5" step="0.01">
+                <div class="field-hint">Minimum minor allele frequency among the
+                selected samples. 0 = off; e.g. 0.01 drops variants rarer than 1%.</div>
+              </div>
+              <div class="field-group">
+                <label class="field-label">Max missing fraction</label>
+                <input class="f mono" id="fasta-maxmissing" type="number" value="1" min="0" max="1" step="0.05">
+                <div class="field-hint">Maximum fraction of missing genotypes per
+                site among the selected samples. 1 = off; e.g. 0.1 drops sites
+                missing in more than 10% of samples.</div>
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label">LD pruning</label>
+              <select class="f" id="fasta-ldprune" onchange="toggleLd('fasta')">
+                <option value="false">Off</option>
+                <option value="true">On — keep approximately unlinked SNPs</option>
+              </select>
+              <div class="field-hint">Removes SNPs in linkage disequilibrium
+              (PLINK2 --indep-pairwise, sliding window), leaving a set of
+              roughly independent markers. Best combined with SNPs-only + biallelic.
+              Needs ≥ 50 samples.</div>
+            </div>
+            <div class="field-row-3">
+              <div class="field-group">
+                <label class="field-label">LD window (SNPs)</label>
+                <input class="f mono" id="fasta-ldwindow" type="number" value="100" min="2" step="1">
+                <div class="field-hint">SNPs per sliding window.</div>
+              </div>
+              <div class="field-group">
+                <label class="field-label">LD step (SNPs)</label>
+                <input class="f mono" id="fasta-ldstep" type="number" value="20" min="1" step="1">
+                <div class="field-hint">Window advance per iteration.</div>
+              </div>
+              <div class="field-group">
+                <label class="field-label">LD r² threshold</label>
+                <input class="f mono" id="fasta-ldr2" type="number" value="0.1" min="0.01" max="0.99" step="0.05">
+                <div class="field-hint">Drop one of any SNP pair with r² above this.</div>
+              </div>
+            </div>
+          </details>
+    
+            <button class="btn btn-red" type="submit" id="btn-fasta">
+              <span class="btn-label">↓&ensp;Download .fasta</span><div class="spinner"></div>
+            </button>
+          </form>
+          <div class="output-panel" id="out-fasta"></div>
+        </div>
+      </div>
+
+      <!-- VCF Card -->
+      <div class="card">
+        <div class="card-header">
+          <h3>VCF Slicer</h3>
+          <span class="badge badge-blue">Variants</span>
+        </div>
+        <div class="card-body">
+          <p style="font-size:.82rem;color:var(--ink-2);margin-bottom:1.25rem">
+            Subset the 12.5M-position callset into a lightweight VCF
+            for pixy, scikit-allel, SnpEff, IGV, or custom pipelines.
+          </p>
+          <form novalidate onsubmit="doExtract(event,'vcf')">
+            <div class="field-group">
+              <label class="field-label">Region / Gene(s)</label>
+              <textarea class="f mono" id="vcf-region" rows="2" placeholder="kelch13, CRT, PF3D7_1343700 — or coordinates">KELCH13</textarea>
+              <div class="field-hint">One gene/region, or a list separated by commas or new lines. Accepts gene names, PlasmoDB IDs, or coordinates. A list produces a <strong>single VCF</strong> with all genes' rows concatenated and sorted by contig + position.</div>
+            </div>
+            <div class="field-row">
+              <div class="field-group">
+                <label class="field-label">Country</label>
+                <select class="f" id="vcf-country"><option value="ALL">All countries</option>{{ country_options|safe }}</select>
+              </div>
+              <div class="field-group">
+                <label class="field-label">Population</label>
+                <select class="f" id="vcf-population"><option value="ALL">All populations</option>{{ population_options|safe }}</select>
+              </div>
+            </div>
+            <div class="field-row-3">
+              <div class="field-group">
+                <label class="field-label">Year</label>
+                <select class="f" id="vcf-year"><option value="ALL">All years</option>{{ year_options|safe }}</select>
+              </div>
+              <div class="field-group">
+                <label class="field-label">Admin Region</label>
+                <select class="f" id="vcf-region-geo"><option value="ALL">All regions</option>{{ region_options|safe }}</select>
+              </div>
+              <div class="field-group">
+                <label class="field-label">QC Filter</label>
+                <select class="f" id="vcf-qc"><option value="true">QC-pass only</option><option value="false">Include failed</option></select>
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Sample IDs</label>
+              <input class="f mono" id="vcf-samples" value="ALL" placeholder="ALL or comma-separated IDs">
+            </div>
+            
+          <details class="adv">
+            <summary>Advanced variant filters (optional)</summary>
+            <p class="adv-note">Applied to the output variants before writing the VCF.
+            MAF / missingness / LD are run through PLINK2 (--maf / --geno / --indep-pairwise).
+            Leave at the defaults to download the data exactly as it comes from MalariaGEN.</p>
+            <div class="field-row">
+              <div class="field-group">
+                <label class="field-label">Variant type</label>
+                <select class="f" id="vcf-snponly">
+                  <option value="false">All variant types</option>
+                  <option value="true">SNPs only</option>
+                </select>
+                <div class="field-hint">SNPs only excludes indels and other non-SNP variants.</div>
+              </div>
+              <div class="field-group">
+                <label class="field-label">Allelism</label>
+                <select class="f" id="vcf-biallelic">
+                  <option value="false">Allow multiallelic</option>
+                  <option value="true">Biallelic only</option>
+                </select>
+                <div class="field-hint">Biallelic only keeps sites with exactly one
+                ALT allele (numalt = 1); required by many downstream tools.</div>
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field-group">
+                <label class="field-label">Min MAF</label>
+                <input class="f mono" id="vcf-minmaf" type="number" value="0" min="0" max="0.5" step="0.01">
+                <div class="field-hint">Minimum minor allele frequency among the
+                selected samples. 0 = off; e.g. 0.01 drops variants rarer than 1%.</div>
+              </div>
+              <div class="field-group">
+                <label class="field-label">Max missing fraction</label>
+                <input class="f mono" id="vcf-maxmissing" type="number" value="1" min="0" max="1" step="0.05">
+                <div class="field-hint">Maximum fraction of missing genotypes per
+                site among the selected samples. 1 = off; e.g. 0.1 drops sites
+                missing in more than 10% of samples.</div>
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label">LD pruning</label>
+              <select class="f" id="vcf-ldprune" onchange="toggleLd('vcf')">
+                <option value="false">Off</option>
+                <option value="true">On — keep approximately unlinked SNPs</option>
+              </select>
+              <div class="field-hint">Removes SNPs in linkage disequilibrium
+              (PLINK2 --indep-pairwise, sliding window), leaving a set of
+              roughly independent markers. Best combined with SNPs-only + biallelic.
+              Needs ≥ 50 samples.</div>
+            </div>
+            <div class="field-row-3">
+              <div class="field-group">
+                <label class="field-label">LD window (SNPs)</label>
+                <input class="f mono" id="vcf-ldwindow" type="number" value="100" min="2" step="1">
+                <div class="field-hint">SNPs per sliding window.</div>
+              </div>
+              <div class="field-group">
+                <label class="field-label">LD step (SNPs)</label>
+                <input class="f mono" id="vcf-ldstep" type="number" value="20" min="1" step="1">
+                <div class="field-hint">Window advance per iteration.</div>
+              </div>
+              <div class="field-group">
+                <label class="field-label">LD r² threshold</label>
+                <input class="f mono" id="vcf-ldr2" type="number" value="0.1" min="0.01" max="0.99" step="0.05">
+                <div class="field-hint">Drop one of any SNP pair with r² above this.</div>
+              </div>
+            </div>
+          </details>
+    
+            <button class="btn btn-teal" type="submit" id="btn-vcf">
+              <span class="btn-label">↓&ensp;Download .vcf</span><div class="spinner"></div>
+            </button>
+          </form>
+          <div class="output-panel" id="out-vcf"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════ TAB: BROWSER ═══════ -->
+  
+  <div id="tab-browser" class="tab-panel">
+    <div id="br-notready" class="output-panel"
+         style="display:none;color:#991b1b;background:#fef2f2;border-color:#dc2626;margin-bottom:1rem">
+      ⏳ Reference FASTA and gene annotations are being generated in the background
+      (one-time setup, ~60 s). The browser will be ready shortly.
+    </div>
+
+    <div class="card" id="br-ctrl-card" style="margin-bottom:1.25rem">
+      <div class="card-header">
+        <div>
+          <h3>Genome Browser</h3>
+          <p style="font-size:.75rem;color:var(--ink-3);margin-top:.15rem;font-family:var(--mono)">
+          </p>
+        </div>
+        <div style="display:flex;align-items:center;gap:.6rem">
+          <span class="badge badge-blue">QC-filtered variants</span>
+          <button id="br-toggle-btn" onclick="brToggleControls()"
+                  style="display:none;font-size:.75rem;color:var(--ink-3);background:none;
+                         border:1px solid var(--border);border-radius:4px;
+                         padding:.3rem .65rem;cursor:pointer;font-family:var(--mono)">
+            &#9660; hide
+          </button>
+        </div>
+      </div>
+      <div id="br-ctrl-body" class="card-body">
+
+        <div class="field-group">
+          <label class="field-label">Region / Gene</label>
+          <input class="f mono" id="br-region" value="CRT"
+                 placeholder="CRT &middot; KELCH13 &middot; PF3D7_0709000 &middot; Pf3D7_07_v3:403221-406317">
+          <div class="field-hint">Gene name, PlasmoDB ID, or chrom:start-end coordinates</div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label">Sample IDs</label>
+          <input class="f mono" id="br-samples" value="ALL"
+                 placeholder="ALL or comma-separated IDs">
+          <div class="field-hint">Paste IDs from the Metadata tab, or leave ALL and use Population below</div>
+        </div>
+
+        <div class="field-row">
+          <div class="field-group">
+            <label class="field-label">Population (MAF basis)</label>
+            <select class="f" id="br-pop">
+              <option value="ALL">All populations (subsample 1 000)</option>
+              {{ population_options|safe }}
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label">QC filter</label>
+            <select class="f" id="br-qc">
+              <option value="true">QC-pass samples only</option>
+              <option value="false">Include failed QC</option>
+            </select>
+          </div>
+        </div>
+
+        <details class="adv">
+          <summary>PLINK2 &amp; LD-pruning parameters</summary>
+          <div class="field-row" style="margin-top:.75rem">
+            <div class="field-group">
+              <label class="field-label">Min MAF</label>
+              <input class="f mono" id="br-maf" type="number" value="0.01" min="0" max="0.5" step="0.01">
+              <div class="field-hint">Drop variants rarer than this (0 = off)</div>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Max missing</label>
+              <input class="f mono" id="br-miss" type="number" value="0.10" min="0" max="1" step="0.05">
+              <div class="field-hint">Max fraction of missing calls per site</div>
+            </div>
+          </div>
+          <div class="field-row" style="margin-top:.5rem">
+            <div class="field-group">
+              <label class="field-label">Max variants (thinning)</label>
+              <input class="f mono" id="br-maxv" type="number" value="10000" min="100" max="100000">
+              <div class="field-hint">Even thinning applied before loading genotypes</div>
+            </div>
+            <div class="field-group">
+              <label class="field-label">LD pruning</label>
+              <select class="f" id="br-ldprune" onchange="brToggleLdParams()">
+                <option value="false">Off</option>
+                <option value="true">On &mdash; retain approx. unlinked SNPs</option>
+              </select>
+              <div class="field-hint">PLINK2 --indep-pairwise sliding window (needs ≥ 50 samples)</div>
+            </div>
+          </div>
+          <div class="field-row-3" id="br-ld-params" style="margin-top:.5rem;display:none">
+            <div class="field-group">
+              <label class="field-label">LD window (SNPs)</label>
+              <input class="f mono" id="br-ldwin" type="number" value="100" min="2" step="10">
+            </div>
+            <div class="field-group">
+              <label class="field-label">LD step (SNPs)</label>
+              <input class="f mono" id="br-ldstep" type="number" value="20" min="1" step="5">
+            </div>
+            <div class="field-group">
+              <label class="field-label">LD r&sup2;</label>
+              <input class="f mono" id="br-ldr2" type="number" value="0.1" min="0.01" max="0.99" step="0.05">
+            </div>
+          </div>
+        </details>
+
+        <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-top:.75rem">
+          <button class="btn btn-teal" id="btn-browser" onclick="prepareBrowser()">
+            <span class="btn-label">&#8599;&ensp;Open Genome Browser</span>
+            <div class="spinner"></div>
+          </button>
+          <div class="output-panel" id="br-status"
+               style="flex:1;margin:0;min-width:200px;display:none"></div>
+        </div>
+
+      </div>
+    </div>
+
+    <div id="br-igv-wrap" style="display:none">
+      <div id="br-igv"
+           style="border:1px solid var(--border);border-radius:var(--radius);
+                  overflow:hidden;height:calc(100vh - 220px);min-height:600px"></div>
+    </div>
+  </div>
+
+
+  <!-- ═══════ TAB: GENE SEARCH ═══════ -->
+  <div id="tab-genes" class="tab-panel">
+    <div class="card" style="max-width:680px">
+      <div class="card-header">
+        <h3>Gene Dictionary</h3>
+        <span class="badge badge-red">2,181 entries</span>
+      </div>
+      <div class="card-body">
+        <p style="font-size:.82rem;color:var(--ink-2);margin-bottom:1.25rem">
+          Search the Pf8 genome annotation by common name or PlasmoDB ID.
+          Click a result to copy its coordinates for use in the extraction tools.
+        </p>
+        <div class="field-group search-box">
+          <label class="field-label">Search genes</label>
+          <input class="f" id="gene-q" placeholder="Type a gene name (e.g. CRT, kelch13, DHFR)…" autocomplete="off" oninput="searchGenes()">
+          <div class="search-results" id="gene-results"></div>
+        </div>
+        <div class="output-panel" id="gene-detail" style="display:none"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════ TAB: METADATA ═══════ -->
+  
+  <div id="tab-meta" class="tab-panel">
+    <div class="card">
+      <div class="card-header"><h3>Samples by country</h3><span class="badge badge-red" id="meta-n-countries">—</span></div>
+      <div class="card-body"><div id="meta-chart-country" style="width:100%"></div></div>
+    </div>
+    <div class="two-col" style="margin-top:1.5rem">
+      <div class="card">
+        <div class="card-header"><h3>Samples by population</h3><span class="badge badge-amber" id="meta-n-pops">—</span></div>
+        <div class="card-body"><div id="meta-chart-pop" style="width:100%;height:420px"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h3>Samples by year</h3><span class="badge badge-blue">collection date</span></div>
+        <div class="card-body"><div id="meta-chart-year" style="width:100%;height:420px"></div></div>
+      </div>
+    </div>
+    <div class="two-col" style="margin-top:1.5rem">
+      <div class="card">
+        <div class="card-header"><h3>QC status</h3><span class="badge badge-green" id="meta-qc-badge">—</span></div>
+        <div class="card-body"><div id="meta-chart-qc" style="width:100%;height:340px"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h3>Release (Pf7 → Pf8)</h3><span class="badge badge-amber" id="meta-rel-badge">—</span></div>
+        <div class="card-body"><div id="meta-chart-release" style="width:100%;height:340px"></div></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:1.5rem">
+      <div class="card-header"><h3>Sample explorer</h3><span class="badge badge-blue" id="meta-explorer-count">—</span></div>
+      <div class="card-body">
+        <p style="font-size:.82rem;color:var(--ink-2);margin-bottom:1rem">
+          Filter samples by any combination of country, population and year
+          (Ctrl / Cmd-click to pick several; pick none = all), choose the columns
+          to show, then export the matching Sample IDs straight into the analysis
+          (PLINK2 PCA upload) or extraction tools.
+        </p>
+        <div class="field-row-3">
+          <div class="field-group">
+            <label class="field-label">Country (multi)</label>
+            <select class="f" id="meta-f-country" multiple size="6"></select>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Population (multi)</label>
+            <select class="f" id="meta-f-pop" multiple size="6"></select>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Year (multi)</label>
+            <select class="f" id="meta-f-year" multiple size="6"></select>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field-group">
+            <label class="field-label">QC</label>
+            <select class="f" id="meta-f-qc">
+              <option value="true">QC-pass only</option>
+              <option value="false">All samples</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Columns to show / export</label>
+            <select class="f" id="meta-f-cols" multiple size="6"></select>
+            <div class="field-hint">Ctrl / Cmd-click to choose variables.</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1rem">
+          <button class="btn btn-teal" style="width:auto;padding:.55rem 1.1rem" onclick="metaLoadTable(0)"><span class="btn-label">Apply filters</span></button>
+          <button class="btn btn-red" style="width:auto;padding:.55rem 1.1rem" onclick="metaCopyIds()"><span class="btn-label">⧉ Copy IDs</span></button>
+          <button class="btn btn-red" style="width:auto;padding:.55rem 1.1rem" onclick="metaDownloadIds()"><span class="btn-label">↓ IDs (CSV)</span></button>
+          <button class="btn btn-red" style="width:auto;padding:.55rem 1.1rem" onclick="metaDownloadTable()"><span class="btn-label">↓ Table (CSV)</span></button>
+          <span id="meta-export-status" style="font-size:.78rem;color:var(--ink-3);align-self:center"></span>
+        </div>
+        <textarea id="meta-ids-box" readonly placeholder="Copied IDs appear here — select and Ctrl/Cmd-C if needed" style="display:none;width:100%;height:90px;margin-bottom:1rem;font-family:var(--mono);font-size:.74rem;border:1px solid var(--border);border-radius:var(--radius);padding:.6rem;background:var(--bg-code);color:var(--ink-2);resize:vertical"></textarea>
+        <div id="meta-table" style="overflow:auto;max-height:480px"></div>
+        <div style="display:flex;align-items:center;gap:1rem;margin-top:1rem">
+          <button class="btn btn-red" style="width:auto;padding:.45rem 1rem" onclick="metaPage(-1)"><span class="btn-label">&larr; Prev</span></button>
+          <span id="meta-page-info" style="font-size:.78rem;color:var(--ink-3);font-family:var(--mono)"></span>
+          <button class="btn btn-red" style="width:auto;padding:.45rem 1rem" onclick="metaPage(1)"><span class="btn-label">Next &rarr;</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ═══════ TAB: ANALYSIS ═══════ -->
+  
+  <div id="tab-analysis" class="tab-panel">
+    <div id="wf-cards" class="wf-cards"></div>
+    <div class="two-col">
+
+      <!-- Configuration -->
+      <div class="card">
+        <div class="card-header">
+          <h3 id="wf-title">Select a workflow</h3>
+          <span class="badge badge-blue" id="wf-badge" style="display:none"></span>
+        </div>
+        <div class="card-body">
+          <p class="field-hint" id="wf-desc" style="margin-bottom:1.25rem"></p>
+          <div id="wf-form"></div>
+          <button class="btn btn-red" id="btn-run-wf" onclick="runWorkflow()" style="display:none">
+            <span class="btn-label">&#9654;&ensp;Run analysis</span><div class="spinner"></div>
+          </button>
+          <div class="output-panel" id="wf-status"></div>
+        </div>
+      </div>
+
+      <!-- Results -->
+      <div class="card">
+        <div class="card-header">
+          <h3>Result</h3>
+          <span class="badge badge-green" id="wf-result-badge" style="display:none">ready</span>
+        </div>
+        <div class="card-body">
+          <div id="wf-chips" class="wf-chips"></div>
+          <div id="wf-chart" style="width:100%;min-height:420px"></div>
+          <div id="wf-empty" style="color:var(--ink-4);font-size:.85rem;padding:2.5rem 0;text-align:center">
+            Pick a workflow above, set the parameters, and run it to see results here.
+          </div>
+          <button class="btn btn-teal" id="btn-dl-wf" onclick="downloadWorkflowResult()" style="display:none;margin-top:1rem">
+            <span class="btn-label">&#8595;&ensp;Download result</span>
+          </button>
+          <div id="wf-table" style="margin-top:1rem;max-height:300px;overflow:auto"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ═══════ TAB: API DOCS ═══════ -->
+  <div id="tab-docs" class="tab-panel">
+    <p style="font-size:.9rem;color:var(--ink-2);margin-bottom:1.5rem">
+      All endpoints return JSON unless otherwise noted.
+      For interactive testing use <a href="/docs" target="_blank">Swagger UI</a>
+      or <a href="/redoc" target="_blank">ReDoc</a>.
+    </p>
+
+    <div class="endpoint">
+      <div class="ep-header" onclick="toggleEp(this)">
+        <span class="ep-method get">GET</span>
+        <span class="ep-path">/api/v1/fasta</span>
+        <span class="ep-desc">Multi-FASTA alignment for a genomic region</span>
+      </div>
+      <div class="ep-body">
+        <p>Generates a multi-FASTA file with per-sample sequences. The reference backbone has
+        observed SNPs injected at their genomic positions. Missing calls are coded as <code>N</code>.</p>
+        <h4>Parameters</h4>
+        <table>
+          <tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>input_region</td><td>string</td><td>—</td><td>Coordinates, Gene ID, or common name. <strong>A list</strong> (comma- or newline-separated) returns a <code>.zip</code> with one FASTA per gene.</td></tr>
+          <tr><td>sample_ids</td><td>string</td><td>ALL</td><td>Comma-separated sample IDs or ALL</td></tr>
+          <tr><td>country</td><td>string</td><td>ALL</td><td>Country filter</td></tr>
+          <tr><td>population</td><td>string</td><td>ALL</td><td>Population (AF-W, AF-C, AF-E, AF-NE, AS-S-E, AS-S-FE, AS-SE-W, AS-SE-E, OC-NG, SA)</td></tr>
+          <tr><td>year</td><td>string</td><td>ALL</td><td>Collection year</td></tr>
+          <tr><td>region</td><td>string</td><td>ALL</td><td>Admin level 1 region</td></tr>
+          <tr><td>qc_only</td><td>bool</td><td>true</td><td>Restrict to QC-pass samples</td></tr>
+          <tr><td>gene_part</td><td>string</td><td>genomic</td><td><code>genomic</code> = full gene span (UTRs + introns); <code>cds</code> = longest transcript's coding sequence only (UTRs/introns removed, minus-strand genes reverse-complemented). Ignored for raw coordinates.</td></tr>
+        </table>
+        <h4>Example</h4>
+        <pre class="code-block">curl "http://localhost:8000/api/v1/fasta?input_region=CRT&population=SA&qc_only=true" -o Pf8_SA_CRT.fasta
+# Coding sequence only (longest transcript):
+curl "http://localhost:8000/api/v1/fasta?input_region=kelch13&gene_part=cds" -o Pf8_kelch13_CDS.fasta
+# Several genes at once -> ZIP (one FASTA per gene):
+curl "http://localhost:8000/api/v1/fasta?input_region=CRT,kelch13,DHFR&population=SA" -o Pf8_SA_genes.zip</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="ep-header" onclick="toggleEp(this)">
+        <span class="ep-method get">GET</span>
+        <span class="ep-path">/api/v1/vcf</span>
+        <span class="ep-desc">VCF slice for a genomic region</span>
+      </div>
+      <div class="ep-body">
+        <p>Returns a VCFv4.2 file with diploid GT fields. Suitable for pixy, scikit-allel, bcftools, SnpEff, IGV.</p>
+        <h4>Parameters</h4>
+        <table>
+          <tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>input_region</td><td>string</td><td>—</td><td>Coordinates, Gene ID, or common name. <strong>A list</strong> (comma- or newline-separated) yields a single VCF with every gene's rows concatenated and sorted by contig + position.</td></tr>
+          <tr><td>sample_ids</td><td>string</td><td>ALL</td><td>Comma-separated sample IDs or ALL</td></tr>
+          <tr><td>country</td><td>string</td><td>ALL</td><td>Country filter</td></tr>
+          <tr><td>population</td><td>string</td><td>ALL</td><td>Population filter</td></tr>
+          <tr><td>year</td><td>string</td><td>ALL</td><td>Collection year</td></tr>
+          <tr><td>region</td><td>string</td><td>ALL</td><td>Admin level 1 region</td></tr>
+          <tr><td>qc_only</td><td>bool</td><td>true</td><td>Restrict to QC-pass samples</td></tr>
+        </table>
+        <h4>Example</h4>
+        <pre class="code-block">curl "http://localhost:8000/api/v1/vcf?input_region=kelch13&population=AS-SE-E" -o kelch13_ASEE.vcf
+# Multiple genes -> single sorted VCF:
+curl "http://localhost:8000/api/v1/vcf?input_region=CRT,kelch13,DHFR&population=AS-SE-E" -o Pf8_genes.vcf</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="ep-header" onclick="toggleEp(this)">
+        <span class="ep-method get">GET</span>
+        <span class="ep-path">/api/v1/metadata</span>
+        <span class="ep-desc">Sample metadata with filtering &amp; pagination</span>
+      </div>
+      <div class="ep-body">
+        <p>Returns sample metadata as JSON. Supports country, population, QC filtering,
+        pagination, and column selection.</p>
+        <h4>Parameters</h4>
+        <table>
+          <tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>country</td><td>string</td><td>ALL</td><td>Country filter</td></tr>
+          <tr><td>population</td><td>string</td><td>ALL</td><td>Population filter</td></tr>
+          <tr><td>qc_only</td><td>bool</td><td>true</td><td>QC-pass only</td></tr>
+          <tr><td>limit</td><td>int</td><td>100</td><td>Max rows (1–5000)</td></tr>
+          <tr><td>offset</td><td>int</td><td>0</td><td>Pagination offset</td></tr>
+          <tr><td>fields</td><td>string</td><td>all</td><td>Comma-separated column names</td></tr>
+        </table>
+        <h4>Example</h4>
+        <pre class="code-block">curl "http://localhost:8000/api/v1/metadata?population=AF-W&limit=10&fields=Sample,Country,Population"</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="ep-header" onclick="toggleEp(this)">
+        <span class="ep-method get">GET</span>
+        <span class="ep-path">/api/v1/metadata/summary</span>
+        <span class="ep-desc">Aggregate dataset statistics</span>
+      </div>
+      <div class="ep-body">
+        <p>Returns total sample counts, QC breakdown, per-country, per-population, and per-study tallies, contigs, and metadata fields.</p>
+        <h4>Example</h4>
+        <pre class="code-block">curl "http://localhost:8000/api/v1/metadata/summary" | python -m json.tool</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="ep-header" onclick="toggleEp(this)">
+        <span class="ep-method get">GET</span>
+        <span class="ep-path">/api/v1/genes/search</span>
+        <span class="ep-desc">Fuzzy gene name / ID search</span>
+      </div>
+      <div class="ep-body">
+        <p>Searches the annotation dictionary by partial name or PlasmoDB ID.</p>
+        <h4>Parameters</h4>
+        <table>
+          <tr><th>Name</th><th>Type</th><th>Default</th><th>Description</th></tr>
+          <tr><td>q</td><td>string</td><td>—</td><td>Search query (min 2 chars)</td></tr>
+          <tr><td>limit</td><td>int</td><td>20</td><td>Max results (1–100)</td></tr>
+        </table>
+        <h4>Example</h4>
+        <pre class="code-block">curl "http://localhost:8000/api/v1/genes/search?q=kelch"</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="ep-header" onclick="toggleEp(this)">
+        <span class="ep-method get">GET</span>
+        <span class="ep-path">/api/v1/genes/{gene_id}</span>
+        <span class="ep-desc">Resolve gene → coordinates</span>
+      </div>
+      <div class="ep-body">
+        <p>Resolves a Gene ID or common name to contig, start, end, and length.</p>
+        <h4>Example</h4>
+        <pre class="code-block">curl "http://localhost:8000/api/v1/genes/CRT"</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="ep-header" onclick="toggleEp(this)">
+        <span class="ep-method get">GET</span>
+        <span class="ep-path">/api/v1/countries</span>
+        <span class="ep-desc">Country list with sample counts</span>
+      </div>
+      <div class="ep-body">
+        <p>All countries in the dataset with sample counts, sorted descending.</p>
+        <h4>Example</h4>
+        <pre class="code-block">curl "http://localhost:8000/api/v1/countries"</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="ep-header" onclick="toggleEp(this)">
+        <span class="ep-method get">GET</span>
+        <span class="ep-path">/api/v1/populations</span>
+        <span class="ep-desc">Population list with sample counts</span>
+      </div>
+      <div class="ep-body">
+        <p>All MalariaGEN-assigned populations (AF-W, AF-C, AF-E, AF-NE, AS-S-E, AS-S-FE, AS-SE-W, AS-SE-E, OC-NG, SA) with counts.</p>
+        <h4>Example</h4>
+        <pre class="code-block">curl "http://localhost:8000/api/v1/populations"</pre>
+      </div>
+    </div>
+
+    <div class="endpoint">
+      <div class="ep-header" onclick="toggleEp(this)">
+        <span class="ep-method get">GET</span>
+        <span class="ep-path">/api/v1/contigs</span>
+        <span class="ep-desc">Reference genome contigs</span>
+      </div>
+      <div class="ep-body">
+        <p>Lists all contigs (chromosomes) in the Pf3D7 v3 reference genome.</p>
+        <h4>Example</h4>
+        <pre class="code-block">curl "http://localhost:8000/api/v1/contigs"</pre>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<footer>
+  <p>Pf8 Genomic Proxy v9.0 · Escalante-Pacheco Lab · Institute of Genomics &amp; Evolutionary Medicine · <a href="https://www.temple.edu" target="_blank">Temple University</a></p>
+  <p style="margin-top:.35rem">Data: <a href="https://www.malariagen.net/data_package/pf8/" target="_blank">MalariaGEN Pf8</a> · Package: <a href="https://github.com/malariagen/malariagen-data-python" target="_blank">malariagen_data</a></p>
+</footer>
+
+<script src="/static/js/app.js?v=red1"></script>
+</body>
+</html>

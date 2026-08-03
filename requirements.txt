@@ -1,0 +1,30 @@
+# Pf8 Genomic Data Proxy — fork dependencies
+# Pinned to the versions validated in the `pf8_api` conda env.
+# Install with:  pip install -r requirements.txt
+#
+# NOTE: the CLI tools plink2 and bcftools are NOT pip packages. The analysis +
+# browser features expect them on PATH (or in <env>/bin). Install via conda:
+#   conda install -c bioconda -c conda-forge plink2 bcftools htslib
+
+# Web stack
+fastapi==0.135.2
+uvicorn==0.42.0
+starlette==1.0.0
+jinja2==3.1.6
+pydantic==2.12.5
+
+# MalariaGEN data access (Zarr stores on the cloud) + cloud filesystems
+malariagen_data==15.6.0
+zarr==2.18.3
+xarray==2025.6.1
+dask==2026.1.2
+s3fs==2026.3.0
+gcsfs==2026.3.0
+
+# Scientific / population-genetics stack
+numpy==2.1.3
+pandas==2.3.3
+scipy==1.15.3
+scikit-allel==1.3.13
+scikit-bio==0.7.3
+anjl==1.4.0
