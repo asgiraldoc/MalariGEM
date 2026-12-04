@@ -1,4 +1,4 @@
-"""Runtime configuration for the Pf8 Proxy fork.
+"""Runtime configuration for the Pf8 Explorer.
 
 All settings are read from environment variables (optionally from a ``.env`` file
 in the project root) so the app can be re-deployed elsewhere without touching the
@@ -8,9 +8,9 @@ Environment variables (all optional, sensible defaults):
   PF8_HOST        interface to bind                      (default 0.0.0.0)
   PF8_PORT        port to bind                           (default 9000)
   PF8_CACHE_DIR   path to the heavy artefact cache       (default <root>/cache)
-  PF8_VERSION     version string shown in the UI / docs  (default 9.0.0-fork)
+  PF8_VERSION     version string shown in the UI / docs  (default 1.0.0)
   PF8_DATA_MODE   default data source per request when the caller does not pass
-                  an explicit ?source= : "local" or "cloud"  (default: local)
+                  an explicit ?source= : "local" or "cloud"  (default: local; falls back to cloud)
   PF8_LOCAL_URL   path to a LOCAL Pf8 release dir, used for source=local.
                   Must contain metadata/ reference/ annotations/ zarr/  (the
                   layout malariagen_data.Pf8 expects). Build it with
@@ -53,7 +53,7 @@ def _load_dotenv(path: Path) -> None:
 _load_dotenv(BASE_DIR / ".env")
 
 
-_DEFAULT_LOCAL_URL = os.path.expanduser("~/MalariGEM/Pf8/local-release")
+_DEFAULT_LOCAL_URL = os.path.expanduser("~/Pf8/local-release")
 
 
 @dataclass(frozen=True)
@@ -71,8 +71,8 @@ class Settings:
     )
     # None → malariagen_data uses its default public Sanger S3 bucket.
     cloud_url: str | None = os.environ.get("PF8_CLOUD_URL") or None
-    version: str = os.environ.get("PF8_VERSION", "9.0.0-fork")
-    title: str = "Pf8 Genomic Data Proxy"
+    version: str = os.environ.get("PF8_VERSION", "1.0.0")
+    title: str = "Pf8 Explorer"
 
     base_dir: Path = BASE_DIR
     templates_dir: Path = BASE_DIR / "templates"

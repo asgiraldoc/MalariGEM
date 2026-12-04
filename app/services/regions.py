@@ -1,6 +1,6 @@
 """Region/gene resolution and the variant-region slice helper.
 
-Pure logic ported verbatim from the monolith, reading the cached annotation
+Pure logic reading the cached annotation
 tables from :mod:`app.data`. Covers:
   - parsing the Region/Gene field (single entry or a list)
   - resolving common names / PlasmoDB IDs / raw coordinates to (chrom, start, end)

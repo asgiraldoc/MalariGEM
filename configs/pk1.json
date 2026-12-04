@@ -1,0 +1,42 @@
+{
+  "default_url": "./local-release",
+  "metadata_path": "metadata/Pk1_samples.txt",
+  "reference_path": "reference/PknowlesiH.genome.zarr",
+  "reference_contigs": [
+    "PKNH_01_v2",
+    "PKNH_02_v2",
+    "PKNH_03_v2",
+    "PKNH_04_v2",
+    "PKNH_05_v2",
+    "PKNH_06_v2",
+    "PKNH_07_v2",
+    "PKNH_08_v2",
+    "PKNH_09_v2",
+    "PKNH_10_v2",
+    "PKNH_11_v2",
+    "PKNH_12_v2",
+    "PKNH_13_v2",
+    "PKNH_14_v2",
+    "PKNH_API_v2",
+    "PKNH_MIT_v2"
+  ],
+  "annotations_path": "annotations/PknowlesiH.gff.gz",
+  "variant_calls_zarr_path": "Pk1.zarr/",
+  "default_variant_variables": {
+    "FILTER_PASS": ["variants"],
+    "is_snp": ["variants"],
+    "numalt": ["variants"]
+  },
+  "extended_calldata_variables": {
+    "DP": ["variants", "samples"],
+    "GQ": ["variants", "samples"]
+  },
+  "extended_variant_fields": {
+    "AC": ["variants", "alt_alleles"],
+    "AF": ["variants", "alt_alleles"],
+    "AN": ["variants"],
+    "DP": ["variants"],
+    "MQ": ["variants"],
+    "QUAL": ["variants"]
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "default_url": "./local-release",
+  "metadata_path": "metadata/Pv5_samples.txt",
+  "reference_path": "reference/PvivaxP01.genome.zarr",
+  "reference_contigs": [
+    "PvP01_01_v2",
+    "PvP01_02_v2",
+    "PvP01_03_v2",
+    "PvP01_04_v2",
+    "PvP01_05_v2",
+    "PvP01_06_v2",
+    "PvP01_07_v2",
+    "PvP01_08_v2",
+    "PvP01_09_v2",
+    "PvP01_10_v2",
+    "PvP01_11_v2",
+    "PvP01_12_v2",
+    "PvP01_13_v2",
+    "PvP01_14_v2",
+    "PvP01_API_v2",
+    "PvP01_MIT_v2"
+  ],
+  "annotations_path": "annotations/PvivaxP01.gff.gz",
+  "variant_calls_zarr_path": "Pv5.zarr/",
+  "default_variant_variables": {
+    "FILTER_PASS": ["variants"],
+    "is_snp": ["variants"],
+    "numalt": ["variants"]
+  },
+  "extended_calldata_variables": {
+    "DP": ["variants", "samples"],
+    "GQ": ["variants", "samples"]
+  },
+  "extended_variant_fields": {
+    "AC": ["variants", "alt_alleles"],
+    "AF": ["variants", "alt_alleles"],
+    "AN": ["variants"],
+    "DP": ["variants"],
+    "MQ": ["variants"],
+    "QUAL": ["variants"]
+  }
+}

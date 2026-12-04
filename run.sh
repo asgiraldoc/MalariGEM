@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Launch the Pf8 Proxy fork. Reads PF8_HOST/PF8_PORT from the environment or
+# Launch the Pf8 Explorer. Reads PF8_HOST/PF8_PORT from the environment or
 # .env (defaults: 0.0.0.0:9000). Run from the project root (this directory).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -20,13 +20,13 @@ LOG="api_malariagen.log"
 
 # Foreground (good for systemd/docker/Ctrl-C):  PF8_FOREGROUND=1 bash run.sh
 if [[ "${PF8_FOREGROUND:-0}" == "1" ]]; then
-  echo "▶ Starting Pf8 Proxy (fork) on ${HOST}:${PORT} (foreground)"
+  echo "▶ Starting Pf8 Explorer on ${HOST}:${PORT} (foreground)"
   exec "$PY" -m uvicorn app.main:app --host "$HOST" --port "$PORT"
 fi
 
 # Default: detached background, logging to api_malariagen.log.
 nohup "$PY" -m uvicorn app.main:app --host "$HOST" --port "$PORT" > "$LOG" 2>&1 &
 PID=$!
-echo "▶ Pf8 Proxy (fork) started on ${HOST}:${PORT} — PID ${PID}"
+echo "▶ Pf8 Explorer started on ${HOST}:${PORT} — PID ${PID}"
 echo "  log:  $(pwd)/${LOG}"
 echo "  stop: kill ${PID}    (or: pkill -f 'app.main:app')"

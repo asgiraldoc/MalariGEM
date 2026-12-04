@@ -32,7 +32,7 @@ def create_app() -> FastAPI:
         title=settings.title,
         description=(
             "REST API and interactive explorer for the MalariaGEN Pf8 "
-            "*Plasmodium falciparum* genomic dataset. Modular fork."
+            "*Plasmodium falciparum* genomic dataset."
         ),
         version=settings.version,
         docs_url="/docs",

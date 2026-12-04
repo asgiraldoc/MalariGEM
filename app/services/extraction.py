@@ -1,6 +1,6 @@
 """FASTA/VCF extraction: variant filters + the response builders.
 
-Ported from the monolith with identical behaviour, including:
+Behaviour includes:
   - the advanced variant filters (snp/biallelic/MAF/missing/LD pruning)
   - gene-LIST support: FASTA → one entry = .fasta, many = .zip (one per gene);
     VCF → a single coordinate-sorted file with every gene's rows concatenated.

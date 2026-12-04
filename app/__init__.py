@@ -1,1 +1,1 @@
-"""Pf8 Genomic Data Proxy — modular fork (app package)."""
+"""Pf8 Explorer — FastAPI application package."""

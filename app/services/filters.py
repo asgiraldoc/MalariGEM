@@ -1,4 +1,4 @@
-"""Sample- and metadata-filtering helpers (ported from the monolith)."""
+"""Sample- and metadata-filtering helpers."""
 from __future__ import annotations
 
 import pandas as pd

@@ -1,6 +1,6 @@
 """Builds the Jinja2 context for index.html.
 
-The template was extracted from the monolith's rendered HTML; the few
+The template holds the explorer markup; the few
 data-derived blocks (dropdown option lists + the total-samples stat) are injected
 here so the UI stays dynamic with the live dataset instead of being baked in.
 """

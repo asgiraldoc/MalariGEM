@@ -1,4 +1,4 @@
-# Pf8 Genomic Data Proxy — fork dependencies
+# Pf8 Explorer — Python dependencies
 # Pinned to the versions validated in the `pf8_api` conda env.
 # Install with:  pip install -r requirements.txt
 #
